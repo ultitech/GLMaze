@@ -29,6 +29,18 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev libasound2-dev
 
+      # Build and install SDL3 before CodeQL starts tracing the build, so
+      # SDL3's own sources are not analyzed. Uses the tag pinned in CMakeLists.txt.
+      - name: Build SDL3
+        run: |
+          tag=$(sed -n 's/.*GLMAZE_SDL3_TAG "\([^"]*\)".*/\1/p' CMakeLists.txt)
+          echo "Building SDL3 $tag"
+          git clone --quiet --depth 1 --branch "$tag" https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/SDL"
+          cmake -S "$RUNNER_TEMP/SDL" -B "$RUNNER_TEMP/SDL/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_TEST_LIBRARY=OFF
+          cmake --build "$RUNNER_TEMP/SDL/build"
+          sudo cmake --install "$RUNNER_TEMP/SDL/build"
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
@@ -37,10 +49,30 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLMAZE_FETCH_SDL3=OFF
           cmake --build build
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
         with:
+          category: "/language:c-cpp"
+          upload: never
+          output: sarif-results
+
+      # CodeQL can't skip files of compiled languages, so drop the results for
+      # vendored third-party code (stb) before uploading
+      - name: Filter results
+        run: mv sarif-results/*.sarif sarif-results/results.sarif
+      - uses: advanced-security/filter-sarif@v1.1
+        with:
+          patterns: |
+            -third_party/**
+            -build/**
+          input: sarif-results/results.sarif
+          output: sarif-results/results.sarif
+
+      - name: Upload results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: sarif-results/results.sarif
           category: "/language:c-cpp"
