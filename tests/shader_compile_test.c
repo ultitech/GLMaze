@@ -11,6 +11,7 @@ static const char *shaders[] = {
 	"textured.vert", "textured.frag", "floor_reflect.frag",
 	"twister.vert", "twister.frag",
 	"pp.vert", "pp.frag", "pp_nightvision.frag", "pp_radialblur.frag",
+	"smiley.frag",
 };
 
 int main(int argc, char *argv[])
