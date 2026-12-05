@@ -3,10 +3,10 @@ cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 # CMakeModules holds MacOSXBundleInfo.plist.in, the template for the macOS Info.plist
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
 
-# Mac: macOS 11 is the first release that runs on Apple Silicon, and the
-#      oldest one supported by current SDL3 and Vulkan-on-Metal drivers.
+# Mac: macOS 12 is the oldest target current Xcode (27) accepts; it also
+#      covers SDL3 and MoltenVK. KosmicKrisp itself needs macOS 26 at runtime.
 #      Has to be set before project is declared.
-set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum macOS version")
 
 # Binary name
 set(PROJECT_TARGETBIN "GLMaze")
