@@ -1,4 +1,4 @@
-Copyright (c) 2018 ultitech
+Copyright (c) 2018-2026 ultitech
 
 Lukas Feller <lukas@ulti.tech>
 David Greiner <david@ulti.tech>
