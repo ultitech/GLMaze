@@ -46,16 +46,17 @@ jobs:
         run: cmake --build build --config Release
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory GLMaze | Out-Null
+          Copy-Item build/Release/GLMaze.exe, build/Release/GLMaze.scr, build/Release/*.dll, build/Release/config.txt, LICENSE.txt GLMaze
+          Copy-Item build/Release/Shader, build/Release/Textures GLMaze -Recurse
+          Compress-Archive GLMaze GLMaze-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: GLMaze-windows-x64
-          path: |
-            build/Release/*.exe
-            build/Release/*.scr
-            build/Release/*.dll
-            build/Release/config.txt
-            build/Release/Shader
-            build/Release/Textures
+          path: GLMaze-windows-x64.zip
 
   macos:
     # One universal app (arm64 + x86_64): KosmicKrisp (Apple Silicon, macOS 26+), MoltenVK otherwise
@@ -90,3 +91,25 @@ jobs:
         with:
           name: GLMaze-macos-universal
           path: GLMaze-macos-universal.dmg
+
+  # Pushing a tag like v1.2.0 publishes the three packages as a GitHub
+  # release; tags with a suffix (v1.2.0-beta) become pre-releases
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          if [[ $TAG == *-* ]]; then flags=--prerelease; else flags=--latest; fi
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag $flags
