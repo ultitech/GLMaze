@@ -9,7 +9,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -25,7 +25,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Package
         run: tar -C build -czf GLMaze-linux-x86_64.tar.gz GLMaze
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GLMaze-linux-x86_64
           path: GLMaze-linux-x86_64.tar.gz
@@ -33,7 +33,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
@@ -53,7 +53,7 @@ jobs:
           Copy-Item build/Release/GLMaze.exe, build/Release/GLMaze.scr, build/Release/*.dll, build/Release/config.txt, LICENSE.txt GLMaze
           Copy-Item build/Release/Shader, build/Release/Textures GLMaze -Recurse
           Compress-Archive GLMaze GLMaze-windows-x64.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GLMaze-windows-x64
           path: GLMaze-windows-x64.zip
@@ -62,7 +62,7 @@ jobs:
     # One universal app (arm64 + x86_64): KosmicKrisp (Apple Silicon, macOS 26+), MoltenVK otherwise
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
@@ -87,7 +87,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/dmgbuild"
           "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet dmgbuild==1.6.5
           "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" -s Xcode/dmg_settings.py -D app=build/Release/GLMaze.app GLMaze GLMaze-macos-universal.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GLMaze-macos-universal
           path: GLMaze-macos-universal.dmg
@@ -101,7 +101,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
