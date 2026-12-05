@@ -160,6 +160,58 @@ if(APPLE)
   set_source_files_properties(${SHADER_SPIRV} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/Shader GENERATED TRUE)
   list(APPEND RESOURCES ${SHADER_SPIRV})
 
+  # Bundle the Vulkan loader and drivers so the app runs without a
+  # system-wide Vulkan install:
+  #  - KosmicKrisp: conformant Vulkan on Apple Silicon with macOS 26+
+  #  - MoltenVK:    Intel Macs and Apple Silicon on older macOS
+  # The loader finds the drivers through Contents/Resources/vulkan/icd.d.
+  option(GLMAZE_BUNDLE_VULKAN "Copy the Vulkan loader, KosmicKrisp and MoltenVK into the app bundle" ON)
+  if(GLMAZE_BUNDLE_VULKAN)
+    get_filename_component(_vk_lib_dir "${Vulkan_LIBRARY}" DIRECTORY)
+    get_filename_component(_vk_root "${_vk_lib_dir}" DIRECTORY)
+    set(_vk_stage "${CMAKE_CURRENT_BINARY_DIR}/vulkan_bundle")
+    file(MAKE_DIRECTORY "${_vk_stage}/Frameworks" "${_vk_stage}/icd.d")
+
+    # Loader, under the name it is linked as (@rpath/libvulkan.1.dylib)
+    get_filename_component(_vk_loader "${Vulkan_LIBRARY}" REALPATH)
+    configure_file("${_vk_loader}" "${_vk_stage}/Frameworks/libvulkan.1.dylib" COPYONLY)
+    set(VULKAN_BUNDLE_FRAMEWORKS "${_vk_stage}/Frameworks/libvulkan.1.dylib")
+    set(VULKAN_BUNDLE_ICDS "")
+
+    foreach(_icd libkosmickrisp_icd MoltenVK_icd)
+      set(_json "${_vk_root}/share/vulkan/icd.d/${_icd}.json")
+      if(NOT EXISTS "${_json}")
+        message(WARNING "Vulkan driver manifest ${_json} not found, not bundling it")
+        continue()
+      endif()
+      file(READ "${_json}" _manifest)
+      string(REGEX MATCH "\"library_path\"[ \t]*:[ \t]*\"([^\"]+)\"" _match "${_manifest}")
+      get_filename_component(_driver_name "${CMAKE_MATCH_1}" NAME)
+      get_filename_component(_driver "${_json}" DIRECTORY)
+      get_filename_component(_driver "${_driver}/${CMAKE_MATCH_1}" ABSOLUTE)
+      if(NOT EXISTS "${_driver}")
+        find_file(_driver_found NAMES ${_driver_name} PATHS "${_vk_lib_dir}" NO_DEFAULT_PATH NO_CACHE)
+        set(_driver "${_driver_found}")
+      endif()
+      if(NOT _driver OR NOT EXISTS "${_driver}")
+        message(WARNING "Vulkan driver ${_driver_name} not found, not bundling ${_icd}")
+        continue()
+      endif()
+      get_filename_component(_driver "${_driver}" REALPATH)
+      configure_file("${_driver}" "${_vk_stage}/Frameworks/${_driver_name}" COPYONLY)
+      # Manifest lives in Contents/Resources/vulkan/icd.d
+      string(REPLACE "${CMAKE_MATCH_1}" "../../../Frameworks/${_driver_name}" _manifest "${_manifest}")
+      file(WRITE "${_vk_stage}/icd.d/${_icd}.json" "${_manifest}")
+      list(APPEND VULKAN_BUNDLE_FRAMEWORKS "${_vk_stage}/Frameworks/${_driver_name}")
+      list(APPEND VULKAN_BUNDLE_ICDS "${_vk_stage}/icd.d/${_icd}.json")
+      message(STATUS "Bundling Vulkan driver ${_driver_name}")
+    endforeach()
+
+    set_source_files_properties(${VULKAN_BUNDLE_FRAMEWORKS} PROPERTIES MACOSX_PACKAGE_LOCATION Frameworks)
+    set_source_files_properties(${VULKAN_BUNDLE_ICDS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/vulkan/icd.d)
+    list(APPEND RESOURCES ${VULKAN_BUNDLE_FRAMEWORKS} ${VULKAN_BUNDLE_ICDS})
+  endif()
+
   # Set Info.plist values
   set(MACOSX_BUNDLE_EXECUTABLE_NAME ${PROJECT_TARGETBIN})
   set(MACOSX_BUNDLE_BUNDLE_NAME ${PROJECT_NAME})

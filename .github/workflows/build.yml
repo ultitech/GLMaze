@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build \
+            libvulkan-dev glslc libshaderc-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev libasound2-dev
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: tar -C build -czf GLMaze-linux-x86_64.tar.gz GLMaze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GLMaze-linux-x86_64
+          path: GLMaze-linux-x86_64.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          install_runtime: true
+          cache: true
+          stripdown: true
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GLMaze-windows-x64
+          path: |
+            build/Release/*.exe
+            build/Release/*.scr
+            build/Release/*.dll
+            build/Release/config.txt
+            build/Release/Shader
+            build/Release/Textures
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15        # Apple Silicon: KosmicKrisp (macOS 26+) and MoltenVK
+            arch: arm64
+          - runner: macos-15-intel  # Intel: MoltenVK
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          cache: true
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }}
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check bundle
+        run: |
+          ls -R build/Release/GLMaze.app/Contents/Frameworks build/Release/GLMaze.app/Contents/Resources/vulkan
+          otool -L build/Release/GLMaze.app/Contents/MacOS/GLMaze
+      - name: Package
+        run: ditto -c -k --keepParent build/Release/GLMaze.app GLMaze-macos-${{ matrix.arch }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GLMaze-macos-${{ matrix.arch }}
+          path: GLMaze-macos-${{ matrix.arch }}.zip

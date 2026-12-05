@@ -1,7 +1,6 @@
 # GLMaze
 
-[![Travis-CI Status](https://travis-ci.org/ultitech/GLMaze.svg?branch=master)](https://travis-ci.org/ultitech/GLMaze)
-[![AppVeyor Status](https://ci.appveyor.com/api/projects/status/g9hi0c28c5ndv6a2?svg=true)](https://ci.appveyor.com/project/ultitech/glmaze)
+[![Build](https://github.com/ultitech/GLMaze/actions/workflows/build.yml/badge.svg)](https://github.com/ultitech/GLMaze/actions/workflows/build.yml)
 [![Release](https://img.shields.io/badge/release-v1.0-blue.svg)](https://github.com/ultitech/GLMaze/releases/latest)
 [![License: zlib](https://img.shields.io/badge/license-zlib-blue.svg)](http://www.zlib.net/zlib_license.html)
 
@@ -15,86 +14,78 @@ Be mesmerized as you walk through the seemingly endless maze, trying to find the
 
 ## Getting Started
 
-This project was created as a graphic demo to test the OpenGL 2.0 pipeline using SDL2 on Linux, Mac, and Windows. We included several shaders, such as motion blur, night vision as well as a 3D side-by-side mode.
+This project was created as a graphic demo to test the OpenGL 2.0 pipeline using SDL2 on Linux, Mac, and Windows. It now renders with Vulkan 1.3 using SDL3. We included several shaders, such as motion blur, night vision as well as a 3D side-by-side mode.
 
 The latest binary releases can be found [here](https://github.com/ultitech/GLMaze/releases/latest) or you can build the project yourself.
 
-### Prerequisites
+### Requirements to run
 
-GLMaze requires [cmake](http://cmake.org) for compilation and depends on several third-party open source libraries:
+A graphics driver with Vulkan 1.3 support.
 
-+ [SDL2](https://www.libsdl.org)
-+ [GLEW](http://glew.sourceforge.net)
-+ [FreeImage](http://freeimage.sourceforge.net)
++ **Windows / Linux:** current GPU drivers include Vulkan. On Linux, Mesa provides it for Intel and AMD GPUs.
++ **macOS (Apple Silicon):** the app bundle ships [KosmicKrisp](https://docs.mesa3d.org/drivers/kosmickrisp.html), a conformant Vulkan driver on Metal, used on macOS 26 and later. Older macOS versions use the bundled MoltenVK.
++ **macOS (Intel):** the bundled MoltenVK is used (KosmicKrisp is Apple Silicon only).
 
-#### Linux
+### Prerequisites to build
 
-+ build-essential
+GLMaze requires [CMake](https://cmake.org) 3.16 or newer and depends on:
 
-#### Mac
-
-+ [Xcode](https://itunes.apple.com/us/app/xcode/id497799835?mt=12)
-+ ([Sparkle](https://sparkle-project.org) - optional)
-
-#### Windows
-
-+ [Visual Studio](https://www.visualstudio.com/en-us/products/visual-studio-express-vs.aspx) or
-+ [MinGW](http://www.mingw.org)
++ [Vulkan SDK](https://vulkan.lunarg.com) (loader, headers, glslc and shaderc)
++ [SDL3](https://www.libsdl.org) (downloaded and built automatically if not installed)
++ [stb_image](https://github.com/nothings/stb) (included in `third_party/stb`)
 
 ### Compiling
 
 #### Linux
 
-If you haven't already, install the build-essentials and cmake, e.g.
+Install the build tools and the Vulkan development packages, e.g. on Ubuntu 24.04:
 ```Bash
-sudo apt-get install build-essential cmake
+sudo apt-get install build-essential cmake libvulkan-dev glslc libshaderc-dev \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+  libxkbcommon-dev libwayland-dev libdecor-0-dev
 ```
 
-Install all required libraries using your preferred package manager, e.g.
+Then configure and build:
 ```Bash
-sudo apt-get install libsdl2-dev libfreeimage-dev libglew-dev
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
 ```
 
-Next create your build directory inside the GLMaze folder and run `cmake ..`, e.g.
-```Bash
-mkdir build && cd build && cmake ..
-```
-
-Finally run `make` to compile the project.
+The game and its resources end up in `build/GLMaze`.
 
 #### Mac
 
-If you haven't already, install Xcode and cmake.
+Install Xcode, CMake and the [Vulkan SDK for macOS](https://vulkan.lunarg.com/sdk/home#mac), and make sure `VULKAN_SDK` is set (e.g. `source ~/VulkanSDK/<version>/setup-env.sh`).
 
-Download the latest [SDL2 Development Library](https://www.libsdl.org/download-2.0.php) and copy the `SDL2.framework` framework into `/Library/Frameworks`.
-
-Use [homebrew](http://brew.sh) to install the rest of the libraries, e.g.
 ```Bash
-brew install freeimage glew
+cmake -S . -B build -G Xcode
+cmake --build build --config Release
 ```
 
-Next create your build directory inside the GLMaze folder and run `cmake ..`. This creates a UNIX Makefile; to create a Xcode project file instead, use `cmake -G "Xcode" ..`, e.g.
-```Bash
-mkdir build && cd build && cmake -G "Xcode" ..
-```
+CMake copies the Vulkan loader, KosmicKrisp and MoltenVK from the SDK into `GLMaze.app`, so the app runs on machines without the SDK. Set `-DGLMAZE_BUNDLE_VULKAN=OFF` to skip this. To build for the other architecture, add `-DCMAKE_OSX_ARCHITECTURES=x86_64` or `arm64`.
 
-Finally run `make` or open up the Xcode project, select the GLMaze target, and hit run.
-
+To force a specific driver while testing, set `VK_DRIVER_FILES` to the driver's ICD JSON, e.g. `GLMaze.app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json`.
 
 #### Windows
 
-##### Visual Studio
-If you haven't already, install Visual Studio and cmake.
+Install Visual Studio, CMake and the [Vulkan SDK for Windows](https://vulkan.lunarg.com/sdk/home#windows).
 
-Download the latest libraries, place them in your preferred location, and set their path as environment variables (SDL2, FREEIMAGE, GLEW).
+```Bash
+cmake -S . -B build -A x64
+cmake --build build --config Release
+```
 
-Next create your build directory inside the GLMaze folder and run `cmake ..`. To [specify](https://cmake.org/cmake/help/v3.0/manual/cmake-generators.7.html#ide-build-tool-generators) the Visual Studio version and build architecture use `cmake -G "Visual Studio ` followed by version, year, and architecture, e.g. `12 2013 Win64" ..`.
+This builds `GLMaze.exe` and the screensaver `GLMaze.scr` in `build/Release`.
 
-Finally open up the GLMaze solution and hit build.
+#### Debugging
+
+Set `GLMAZE_VULKAN_VALIDATION=1` to enable the Khronos validation layer (installed with the Vulkan SDK). `ctest --test-dir build` checks that every shader compiles.
 
 ### Configuration
 
-You can change the resolution and turn on fullscreen using the [config.txt](res/config.txt) file. To load your own Shaders, place the files in the Shader subdirectory and add them to `pp_pipeline` separated by `;` like so `Filename;Hotkey`.
+You can change the resolution, turn on fullscreen and vsync using the [config.txt](res/config.txt) file.
+
+To load your own post-process shaders, place them in the Shader subdirectory and add them to `pp_pipeline` separated by `;` like so `Filename;Hotkey`. Shaders are written in Vulkan GLSL and compiled when GLMaze starts; start them with `#version 450` and `#include "glmaze.glsl"`, which documents the available inputs. See [pp_nightvision.frag](res/Shader/pp_nightvision.frag) for an example. Shaders written for the old OpenGL version need to be updated: replace `texture2DRect(Image, p)` with `ImageAt(p)`, `texture2D` with `texture` and `gl_FragColor` with an `out vec4`.
 
 ## Authors
 

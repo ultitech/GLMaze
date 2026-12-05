@@ -973,6 +973,17 @@ static int find_queue_family(VkPhysicalDevice pd, uint32_t *family)
 	return found;
 }
 
+static int device_has_extension(VkPhysicalDevice pd, const char *name)
+{
+	uint32_t count = 0;
+	vkEnumerateDeviceExtensionProperties(pd, NULL, &count, NULL);
+	VkExtensionProperties *ext = malloc(sizeof(VkExtensionProperties) * (count ? count : 1));
+	vkEnumerateDeviceExtensionProperties(pd, NULL, &count, ext);
+	int found = has_extension(ext, count, name);
+	free(ext);
+	return found;
+}
+
 static int device_is_suitable(VkPhysicalDevice pd)
 {
 	VkPhysicalDeviceProperties props;
@@ -988,13 +999,7 @@ static int device_is_suitable(VkPhysicalDevice pd)
 	uint32_t family;
 	if(!find_queue_family(pd, &family)) return 0;
 
-	uint32_t count = 0;
-	vkEnumerateDeviceExtensionProperties(pd, NULL, &count, NULL);
-	VkExtensionProperties *ext = malloc(sizeof(VkExtensionProperties) * (count ? count : 1));
-	vkEnumerateDeviceExtensionProperties(pd, NULL, &count, ext);
-	int ok = has_extension(ext, count, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-	free(ext);
-	return ok;
+	return device_has_extension(pd, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 }
 
 static void pick_physical_device()
@@ -1009,7 +1014,9 @@ static void pick_physical_device()
 	VkPhysicalDevice *devices = malloc(sizeof(VkPhysicalDevice) * count);
 	vkEnumeratePhysicalDevices(instance, &count, devices);
 
-	// Prefer a discrete GPU, then integrated, then anything else that works
+	// Prefer a discrete GPU, then integrated, then anything else that works.
+	// For the same GPU prefer a conformant driver (KosmicKrisp on Apple
+	// Silicon with macOS 26+) over a portability one (MoltenVK).
 	int best_score = -1;
 	uint32_t i;
 	for(i=0; i<count; i++)
@@ -1017,9 +1024,10 @@ static void pick_physical_device()
 		if(!device_is_suitable(devices[i])) continue;
 		VkPhysicalDeviceProperties props;
 		vkGetPhysicalDeviceProperties(devices[i], &props);
-		int score = 1;
-		if(props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) score = 3;
-		else if(props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) score = 2;
+		int score = 2;
+		if(props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) score = 6;
+		else if(props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) score = 4;
+		if(!device_has_extension(devices[i], "VK_KHR_portability_subset")) score += 1;
 		if(score > best_score)
 		{
 			best_score = score;
