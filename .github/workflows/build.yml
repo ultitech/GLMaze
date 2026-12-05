@@ -58,15 +58,8 @@ jobs:
             build/Release/Textures
 
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15        # Apple Silicon: KosmicKrisp (macOS 26+) and MoltenVK
-            arch: arm64
-          - runner: macos-15-intel  # Intel: MoltenVK
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
+    # One universal app (arm64 + x86_64): KosmicKrisp (Apple Silicon, macOS 26+), MoltenVK otherwise
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install Vulkan SDK
@@ -74,7 +67,7 @@ jobs:
         with:
           cache: true
       - name: Configure
-        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }}
+        run: cmake -S . -B build -G Xcode
       - name: Build
         run: cmake --build build --config Release
       - name: Test
@@ -83,9 +76,12 @@ jobs:
         run: |
           ls -R build/Release/GLMaze.app/Contents/Frameworks build/Release/GLMaze.app/Contents/Resources/vulkan
           otool -L build/Release/GLMaze.app/Contents/MacOS/GLMaze
+          archs=$(lipo -archs build/Release/GLMaze.app/Contents/MacOS/GLMaze)
+          echo "Architectures: $archs"
+          [[ $archs == *arm64* && $archs == *x86_64* ]]
       - name: Package
-        run: ditto -c -k --keepParent build/Release/GLMaze.app GLMaze-macos-${{ matrix.arch }}.zip
+        run: ditto -c -k --keepParent build/Release/GLMaze.app GLMaze-macos-universal.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: GLMaze-macos-${{ matrix.arch }}
-          path: GLMaze-macos-${{ matrix.arch }}.zip
+          name: GLMaze-macos-universal
+          path: GLMaze-macos-universal.zip

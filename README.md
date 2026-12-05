@@ -62,7 +62,7 @@ cmake -S . -B build -G Xcode
 cmake --build build --config Release
 ```
 
-CMake copies the Vulkan loader, KosmicKrisp and MoltenVK from the SDK into `GLMaze.app`, so the app runs on machines without the SDK. Set `-DGLMAZE_BUNDLE_VULKAN=OFF` to skip this. To build for the other architecture, add `-DCMAKE_OSX_ARCHITECTURES=x86_64` or `arm64`.
+CMake copies the Vulkan loader, KosmicKrisp and MoltenVK from the SDK into `GLMaze.app`, so the app runs on machines without the SDK. Set `-DGLMAZE_BUNDLE_VULKAN=OFF` to skip this. The app is built as a universal binary for Apple Silicon and Intel Macs; to build for one architecture only, add `-DCMAKE_OSX_ARCHITECTURES=arm64` or `x86_64`.
 
 To force a specific driver while testing, set `VK_DRIVER_FILES` to the driver's ICD JSON, e.g. `GLMaze.app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json`.
 

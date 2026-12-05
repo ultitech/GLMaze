@@ -7,6 +7,11 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/CMakeMod
 #      covers SDL3 and MoltenVK. KosmicKrisp itself needs macOS 26 at runtime.
 #      Has to be set before project is declared.
 set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum macOS version")
+# Mac: build one universal binary for Apple Silicon and Intel Macs.
+#      The Vulkan SDK's loader, MoltenVK and shaderc are universal too.
+if(APPLE)
+  set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS architectures to build")
+endif()
 
 # Binary name
 set(PROJECT_TARGETBIN "GLMaze")
@@ -50,7 +55,14 @@ list(APPEND SRC "${PROJECT_SOURCE_DIR}/third_party/stb/stb_impl.c")
 # SDL3: use an installed SDL3 if one is found, otherwise download and build
 # the pinned release as a static library (nothing extra to ship).
 set(GLMAZE_SDL3_TAG "release-3.4.22" CACHE STRING "SDL3 git tag to build when no installed SDL3 is found")
-option(GLMAZE_FETCH_SDL3 "Always download and build SDL3 instead of using an installed copy" OFF)
+# On macOS SDL3 is always built from source by default: an installed copy
+# (e.g. Homebrew) usually lacks one of the universal binary's architectures.
+if(APPLE)
+  set(_glmaze_fetch_sdl3_default ON)
+else()
+  set(_glmaze_fetch_sdl3_default OFF)
+endif()
+option(GLMAZE_FETCH_SDL3 "Always download and build SDL3 instead of using an installed copy" ${_glmaze_fetch_sdl3_default})
 
 if(NOT GLMAZE_FETCH_SDL3)
   find_package(SDL3 CONFIG QUIET)
@@ -153,8 +165,7 @@ if(APPLE)
                 ${PROJECT_SOURCE_DIR}/res/Textures
                 ${PROJECT_SOURCE_DIR}/Xcode/glmaze.icns
                 ${PROJECT_SOURCE_DIR}/Xcode/English.lproj
-                ${PROJECT_SOURCE_DIR}/Xcode/de.lproj
-                ${PROJECT_SOURCE_DIR}/Xcode/dsa_pub.pem)
+                ${PROJECT_SOURCE_DIR}/Xcode/de.lproj)
 
   set_source_files_properties(${RESOURCES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
   set_source_files_properties(${SHADER_SPIRV} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/Shader GENERATED TRUE)
@@ -163,6 +174,7 @@ if(APPLE)
   # Bundle the Vulkan loader and drivers so the app runs without a
   # system-wide Vulkan install:
   #  - KosmicKrisp: conformant Vulkan on Apple Silicon with macOS 26+
+  #                 (arm64 only; the loader skips it on Intel Macs)
   #  - MoltenVK:    Intel Macs and Apple Silicon on older macOS
   # The loader finds the drivers through Contents/Resources/vulkan/icd.d.
   option(GLMAZE_BUNDLE_VULKAN "Copy the Vulkan loader, KosmicKrisp and MoltenVK into the app bundle" ON)
@@ -216,7 +228,7 @@ if(APPLE)
   set(MACOSX_BUNDLE_EXECUTABLE_NAME ${PROJECT_TARGETBIN})
   set(MACOSX_BUNDLE_BUNDLE_NAME ${PROJECT_NAME})
   set(MACOSX_BUNDLE_GUI_IDENTIFIER ${PROJECT_IDENTIFIER})
-  set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_MAJOR_VERSION}.${PROJECT_MINOR_VERSION}.${PROJECT_PATCH_VERSION} rev. ${PROJECT_REVISION}")
+  set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_MAJOR_VERSION}.${PROJECT_MINOR_VERSION}.${PROJECT_PATCH_VERSION}")
   set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_MAJOR_VERSION}.${PROJECT_MINOR_VERSION}.${PROJECT_PATCH_VERSION}")
   set(MACOSX_BUNDLE_INFO_STRING "${PROJECT_NAME} version ${PROJECT_MAJOR_VERSION}.${PROJECT_MINOR_VERSION}, Copyright © 2006-${YEAR} ${PROJECT_COMPANY}.")
   set(MACOSX_BUNDLE_ICON_FILE "glmaze.icns")
@@ -237,6 +249,12 @@ function(glmaze_configure_target target)
     Vulkan::Vulkan)
   if(WIN32)
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    # vulkan-1.dll comes with the graphics driver: delay-load it so main()
+    # can show an error instead of Windows refusing to start the program
+    if(MSVC)
+      target_link_options(${target} PRIVATE /DELAYLOAD:vulkan-1.dll)
+      target_link_libraries(${target} PRIVATE delayimp)
+    endif()
   endif()
   if(UNIX AND NOT APPLE)
     target_link_libraries(${target} PRIVATE m)
@@ -258,7 +276,8 @@ if(APPLE)
   set_target_properties(${PROJECT_TARGETBIN} PROPERTIES
     BUILD_RPATH "@executable_path/../Frameworks"
     INSTALL_RPATH "@executable_path/../Frameworks"
-    XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@loader_path @loader_path/../Frameworks")
+    XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@loader_path @loader_path/../Frameworks"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${PROJECT_IDENTIFIER})
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -271,6 +290,23 @@ if(UNIX AND NOT APPLE OR WIN32)
                        ${PROJECT_SOURCE_DIR}/res $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>
                    COMMAND ${CMAKE_COMMAND} -E copy_directory
                        ${SHADER_OUT_DIR} $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>/Shader)
+endif()
+
+if(MSVC)
+  # Ship the Visual C++ runtime DLLs (vcruntime140.dll, msvcp140.dll, ...)
+  # next to the executable ("app-local"), so users don't need to install the
+  # redistributable. The runtime can't be linked statically (/MT) because the
+  # Vulkan SDK's shaderc_combined.lib is built against the DLL runtime (/MD).
+  # The Universal CRT is part of Windows 10 and later and is not copied.
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+  include(InstallRequiredSystemLibraries)
+  if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+    add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>)
+  else()
+    message(WARNING "Visual C++ runtime DLLs not found, they will not be copied next to GLMaze.exe")
+  endif()
 endif()
 
 if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
