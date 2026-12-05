@@ -1,7 +1,7 @@
 # GLMaze
 
 [![Build](https://github.com/ultitech/GLMaze/actions/workflows/build.yml/badge.svg)](https://github.com/ultitech/GLMaze/actions/workflows/build.yml)
-[![Release](https://img.shields.io/badge/release-v1.0-blue.svg)](https://github.com/ultitech/GLMaze/releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.1-blue.svg)](https://github.com/ultitech/GLMaze/releases/latest)
 [![License: zlib](https://img.shields.io/badge/license-zlib-blue.svg)](http://www.zlib.net/zlib_license.html)
 
 GLMaze is a cross-platform clone of the classic Windows 95 3D maze screensaver.
