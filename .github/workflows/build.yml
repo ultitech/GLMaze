@@ -1,0 +1,92 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build \
+            libvulkan-dev glslc libshaderc-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdecor-0-dev libasound2-dev
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: tar -C build -czf GLMaze-linux-x86_64.tar.gz GLMaze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GLMaze-linux-x86_64
+          path: GLMaze-linux-x86_64.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          install_runtime: true
+          cache: true
+          stripdown: true
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GLMaze-windows-x64
+          path: |
+            build/Release/*.exe
+            build/Release/*.scr
+            build/Release/*.dll
+            build/Release/config.txt
+            build/Release/Shader
+            build/Release/Textures
+
+  macos:
+    # One universal app (arm64 + x86_64): KosmicKrisp (Apple Silicon, macOS 26+), MoltenVK otherwise
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          cache: true
+      - name: Configure
+        run: cmake -S . -B build -G Xcode
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check bundle
+        run: |
+          ls -R build/Release/GLMaze.app/Contents/Frameworks build/Release/GLMaze.app/Contents/Resources/vulkan
+          otool -L build/Release/GLMaze.app/Contents/MacOS/GLMaze
+          archs=$(lipo -archs build/Release/GLMaze.app/Contents/MacOS/GLMaze)
+          echo "Architectures: $archs"
+          [[ $archs == *arm64* && $archs == *x86_64* ]]
+      - name: Package
+        # Disk image with GLMaze.app on the left and an Applications link on
+        # the right; layout in Xcode/dmg_settings.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet dmgbuild==1.6.5
+          "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" -s Xcode/dmg_settings.py -D app=build/Release/GLMaze.app GLMaze GLMaze-macos-universal.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GLMaze-macos-universal
+          path: GLMaze-macos-universal.dmg

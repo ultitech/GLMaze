@@ -3,9 +3,10 @@
  * file 'LICENSE', which is part of this source code package.
  */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-in vec3 in_position;
+layout(location = GLMAZE_LOCATION_POSITION) in vec3 in_position;
 
 void main()
 {

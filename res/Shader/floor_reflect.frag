@@ -3,16 +3,13 @@
  * file 'LICENSE', which is part of this source code package.
  */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-uniform sampler2D Diffuse;
-uniform sampler2DRect Reflection;
-uniform sampler2D Noise;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec2 texcoord;
 
-in vec3 position;
-in vec2 texcoord;
-
-out vec4 fragColor;
+layout(location = 0) out vec4 FragColor;
 
 void main()
 {
@@ -24,8 +21,8 @@ void main()
 	vec2 t = gl_FragCoord.xy;
 	t.x += texture(Noise, texcoord).a*10.0-5.0;
 	t.y += texture(Noise, texcoord+0.5).a*10.0-5.0;
-	vec4 reflect_color = texture(Reflection, t);
+	vec4 reflect_color = ReflectionAt(t);
 
 	float mix_fac = pow(texture(Noise, texcoord/5.0).g, 4.0);
-	fragColor = mix(diffuse_color, reflect_color, mix_fac);
+	FragColor = mix(diffuse_color, reflect_color, mix_fac);
 }

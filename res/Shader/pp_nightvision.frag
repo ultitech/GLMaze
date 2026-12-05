@@ -3,18 +3,14 @@
  * file 'LICENSE', which is part of this source code package.
  */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-uniform sampler2DRect Image;
-uniform sampler2D Noise;
-uniform ivec2 ScreenSize;
-uniform float Time;
-
-out vec4 fragColor;
+layout(location = 0) out vec4 FragColor;
 
 void main()
 {
-	float color = texture(Image, gl_FragCoord.xy).g;
+	float color = ImageAt(gl_FragCoord.xy).g;
 	color *= 5.0;
 	vec2 texcoord = gl_FragCoord.xy / vec2(ScreenSize) * 8.0;
 	texcoord += vec2(Time*1.618*50.0, Time*0.9*50.0);
@@ -26,5 +22,5 @@ void main()
 	float len = length(circle_pos);
 	color *= 1.0 - len*len*0.5;
 
-	fragColor = vec4(0.0, color, 0.0, 1.0);
+	FragColor = vec4(0.0, color, 0.0, 1.0);
 }

@@ -5,6 +5,7 @@
 res_width=1280
 res_height=800
 fullscreen=0
+vsync=1
 
 reflection=1
 postprocess=1
@@ -12,9 +13,10 @@ postprocess=1
 # This defines the postprocess-pipeline
 # The syntax is easy: filename;toggle_key;filename2;toggle_key2
 # Each shader must have a hotkey and the last hotkey must not end with a ';'. GLMaze currently does no syntax error checks!
-# Shader are loaded from the 'Shader' subdirectory.
+# Shader are loaded from the 'Shader' subdirectory and written in Vulkan GLSL,
+# see Shader/glmaze.glsl. They are compiled when GLMaze starts.
 # Up to 16 shaders at once are supported.
-pp_pipeline=pp_radialblur.glslf;b;pp_nightvision.glslf;n
+pp_pipeline=pp_radialblur.frag;b;pp_nightvision.frag;n
 
 # To enble side-by-side 3d, postprocess must be disabled (postprocess=0)
 # Otherwise GLMaze simply skips the sidebyside option.

@@ -3,13 +3,13 @@
  * file 'LICENSE', which is part of this source code package.
  */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-uniform sampler2DRect Image;
-
-out vec4 fragColor;
+layout(location = 0) out vec4 FragColor;
 
 void main()
 {
-	fragColor = texture(Image, gl_FragCoord.xy);
+	if(!gl_FrontFacing) discard;
+	FragColor = vec4(vec3(1.0), 0.7);
 }

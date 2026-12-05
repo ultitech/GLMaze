@@ -1,11 +1,12 @@
 /* Procedural Win95-style smiley face on a camera-facing billboard. */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-in vec3 position;
-in vec2 texcoord;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec2 texcoord;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 FragColor;
 
 void main()
 {
@@ -32,5 +33,5 @@ void main()
 
 	float x = length(position);
 	float intensity = 1.0/(1.1+3.0*x*x) + 0.1;
-	fragColor = vec4(color * intensity, 1.0);
+	FragColor = vec4(color * intensity, 1.0);
 }

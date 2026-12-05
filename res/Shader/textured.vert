@@ -3,16 +3,14 @@
  * file 'LICENSE', which is part of this source code package.
  */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-uniform mat4 MVMatrix;
-uniform mat4 MVPMatrix;
+layout(location = GLMAZE_LOCATION_POSITION) in vec3 in_position;
+layout(location = GLMAZE_LOCATION_TEXCOORD) in vec2 in_texcoord;
 
-in vec3 in_position;
-in vec2 in_texcoord;
-
-out vec3 position;
-out vec2 texcoord;
+layout(location = 0) out vec3 position;
+layout(location = 1) out vec2 texcoord;
 
 void main()
 {

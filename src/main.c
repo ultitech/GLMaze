@@ -17,7 +17,8 @@
 #include <direct.h>
 #endif
 
-#include <SDL.h> //for SDL_GetTicks
+#include <SDL3/SDL.h> //for SDL_GetTicks
+#include <SDL3/SDL_main.h> //provides the platform entry point (e.g. WinMain)
 #ifdef __APPLE__
 #include "CoreFoundation/CoreFoundation.h"
 #endif
@@ -62,7 +63,7 @@ static void run()
 
 	while(window_do_events())
 	{
-		int start = SDL_GetTicks();
+		Uint64 start = SDL_GetTicks();
 
 		scene_update(time_passed);
 
@@ -70,7 +71,7 @@ static void run()
 		scene_draw();
 		drawer_end_scene();
 
-		int end = SDL_GetTicks();
+		Uint64 end = SDL_GetTicks();
 		time_passed = (end-start)/1000.0;
 	}
 
@@ -111,10 +112,45 @@ int main(int argc, char *argv[])
 	}
 #endif
 
+#if defined _WIN32
+	/* vulkan-1.dll is delay-loaded (see CMakeLists.txt): it comes with the
+	 * graphics driver, not with Windows, so check for it before any Vulkan call */
+	{
+		HMODULE vulkan = LoadLibraryA("vulkan-1.dll");
+		if(!vulkan)
+		{
+			MessageBoxA(NULL,
+				"GLMaze needs Vulkan, but no Vulkan driver is installed.\n\n"
+				"Install the latest graphics driver for your GPU from NVIDIA, AMD or Intel and try again.",
+				"GLMaze", MB_OK | MB_ICONERROR);
+			return 1;
+		}
+		FreeLibrary(vulkan);
+	}
+#endif
+
 	//TODO: instead of chdir, pass the path here
 	file_set_resource_dir("./");
 
+#if defined __APPLE__
+	/* The app bundle must stay unmodified (it is code signed), so screenshots
+	 * and glinfo.txt go to ~/Library/Application Support/GLMaze/ */
+	{
+		char *pref_path = SDL_GetPrefPath(NULL, "GLMaze");
+		if(pref_path)
+		{
+			file_set_output_dir(pref_path);
+			SDL_free(pref_path);
+		}
+		else
+		{
+			fprintf(stderr, "Could not create the output directory: %s\n", SDL_GetError());
+			file_set_output_dir("./");
+		}
+	}
+#else
 	file_set_output_dir("./");
+#endif
 
 #if defined SCREENSAVER
 	enum screensaverParameter parameter = get_screensaver_parameter(argc, argv);

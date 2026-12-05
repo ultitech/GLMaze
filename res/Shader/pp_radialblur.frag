@@ -3,13 +3,10 @@
  * file 'LICENSE', which is part of this source code package.
  */
 
-#version 150
+#version 450
+#include "glmaze.glsl"
 
-uniform sampler2DRect Image;
-uniform ivec2 ScreenSize;
-uniform vec2 GaussValues[11];
-
-out vec4 fragColor;
+layout(location = 0) out vec4 FragColor;
 
 void main()
 {
@@ -19,8 +16,8 @@ void main()
 	vec4 color = vec4(0.0);
 	for(int i=0; i<11; i++)
 	{
-		color += texture(Image, gl_FragCoord.xy + circle_pos * len * 5.0 * GaussValues[i].x) * GaussValues[i].y;
+		color += ImageAt(gl_FragCoord.xy + circle_pos * len * 5.0 * GaussValues[i].x) * GaussValues[i].y;
 	}
 
-	fragColor = color;
+	FragColor = color;
 }
