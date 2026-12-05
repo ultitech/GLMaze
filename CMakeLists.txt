@@ -17,7 +17,7 @@ set(PROJECT_DESCRIPTION "GLMaze is a Windows 95 Maze screensaver clone.")
 set(PROJECT_IDENTIFIER "tech.ulti.glmaze")
 # Versioning format: http://semver.org
 set(PROJECT_MAJOR_VERSION 1)
-set(PROJECT_MINOR_VERSION 0)
+set(PROJECT_MINOR_VERSION 1)
 set(PROJECT_PATCH_VERSION 0)
 set(PROJECT_COMPANY "ultitech")
 string(TIMESTAMP YEAR "%Y")
