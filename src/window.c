@@ -8,9 +8,9 @@
 
 #include <SDL3/SDL.h>
 #include <math.h>
+#include <stdlib.h>
 
 static SDL_Window *window;
-static SDL_GLContext context;
 
 static int screen_size[2];
 static KeypressHandler keypress_handlers[16];
@@ -28,7 +28,7 @@ void window_init()
 
 	SDL_Init(SDL_INIT_VIDEO);
 
-	Uint32 flags = SDL_WINDOW_OPENGL;
+	SDL_WindowFlags flags = SDL_WINDOW_VULKAN;
 
 #if defined SCREENSAVER
 	flags |= SDL_WINDOW_FULLSCREEN; // SDL3: borderless fullscreen at desktop resolution
@@ -50,10 +50,11 @@ void window_init()
 		}
 	}
 #endif
-	context = SDL_GL_CreateContext(window);
-
-	char vsync = config_get_value_integer("vsync", 1);
-	SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+	if(!window)
+	{
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "GLMaze", SDL_GetError(), NULL);
+		exit(1);
+	}
 
 #if defined SCREENSAVER
 	SDL_GetWindowSize(window, &screen_size[0], &screen_size[1]);
@@ -108,9 +109,9 @@ int window_do_events()
 	return 1;
 }
 
-void window_swap_buffers()
+SDL_Window *window_get_sdl_window()
 {
-	SDL_GL_SwapWindow(window);
+	return window;
 }
 
 void window_get_size(int size[2])

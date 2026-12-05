@@ -70,7 +70,7 @@ if(NOT SDL3_FOUND)
   FetchContent_MakeAvailable(SDL3)
 endif()
 
-# Vulkan SDK: loader and headers, glslc for build-time shader compilation
+# Vulkan SDK: loader and headers (the renderer links the loader directly), glslc for build-time shader compilation
 # and shaderc for compiling user post-process shaders at runtime.
 find_package(Vulkan REQUIRED COMPONENTS glslc)
 
@@ -90,10 +90,6 @@ else()
   add_library(glmaze_shaderc INTERFACE)
   target_link_libraries(glmaze_shaderc INTERFACE Vulkan::shaderc_combined)
 endif()
-
-# OpenGL + GLEW: only needed until drawer.c is ported to Vulkan.
-find_package(OpenGL REQUIRED)
-find_package(GLEW REQUIRED)
 
 # stb_image / stb_image_write (vendored, replaces FreeImage)
 set(STB_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/third_party/stb")
@@ -186,8 +182,7 @@ function(glmaze_configure_target target)
   target_link_libraries(${target} PRIVATE
     SDL3::SDL3
     glmaze_shaderc
-    OpenGL::GL
-    GLEW::GLEW)
+    Vulkan::Vulkan)
   if(WIN32)
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
@@ -227,8 +222,8 @@ if(UNIX AND NOT APPLE OR WIN32)
 endif()
 
 if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
-  # Copy runtime DLLs of imported targets (e.g. glew32.dll, or SDL3.dll when
-  # an installed shared SDL3 is used) next to the executable.
+  # Copy runtime DLLs of imported targets (e.g. SDL3.dll when an installed
+  # shared SDL3 is used) next to the executable.
   set(_dlls "$<TARGET_RUNTIME_DLLS:${PROJECT_TARGETBIN}>")
   add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD
     COMMAND "$<IF:$<BOOL:${_dlls}>,${CMAKE_COMMAND};-E;copy_if_different;${_dlls};$<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>,${CMAKE_COMMAND};-E;true>"
