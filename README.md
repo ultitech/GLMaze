@@ -8,9 +8,11 @@ GLMaze is a cross-platform clone of the classic Windows 95 3D maze screensaver.
 
 Be mesmerized as you walk through the seemingly endless maze, trying to find the exit. Pass a pyramid to turn your world upside down, but watch out for the puddles of water on the ground. You can even enter night vision to make you feel like a real spy.
 
-![Screenshot with Nightvision](https://images.ulti.tech/glmaze/glmaze_github1.jpg)
-![Screenshot](https://images.ulti.tech/glmaze/glmaze_github2.jpg)
-![Screenshot with Nightvision and Motion Blur](https://images.ulti.tech/glmaze/glmaze_github3.jpg)
+<p align="center">
+  <img src="docs/images/glmaze_nightvision.jpg" width="32%" alt="GLMaze with the night vision effect">
+  <img src="docs/images/glmaze_corridor.jpg" width="32%" alt="GLMaze corridor with textured walls">
+  <img src="docs/images/glmaze_pyramid.jpg" width="32%" alt="GLMaze with the spinning pyramid">
+</p>
 
 ## Getting Started
 
