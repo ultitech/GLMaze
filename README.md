@@ -95,7 +95,7 @@ To load your own post-process shaders, place them in the Shader subdirectory and
 
 ## Authors
 
-Copyright © 2018 by [ultitech](https://www.ulti.tech)
+Copyright © 2018-2026 by [ultitech](https://www.ulti.tech)
 
 * **Lukas Feller** - *Lead Programmer* - [luckyxxl](https://github.com/luckyxxl)
 * **David Greiner** - *Programmer* - [davidgreiner](https://github.com/davidgreiner)
