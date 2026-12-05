@@ -80,8 +80,13 @@ jobs:
           echo "Architectures: $archs"
           [[ $archs == *arm64* && $archs == *x86_64* ]]
       - name: Package
-        run: ditto -c -k --keepParent build/Release/GLMaze.app GLMaze-macos-universal.zip
+        # Disk image with GLMaze.app on the left and an Applications link on
+        # the right; layout in Xcode/dmg_settings.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet dmgbuild==1.6.5
+          "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" -s Xcode/dmg_settings.py -D app=build/Release/GLMaze.app GLMaze GLMaze-macos-universal.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: GLMaze-macos-universal
-          path: GLMaze-macos-universal.zip
+          path: GLMaze-macos-universal.dmg
