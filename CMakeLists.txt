@@ -1,20 +1,12 @@
-# Hunter requires Version > 3.2
-cmake_minimum_required(VERSION 3.2 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 
-# Include more modules, like Find for the FreeImage library
-SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
+# CMakeModules holds MacOSXBundleInfo.plist.in, the template for the macOS Info.plist
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
 
-# Use Hunter for dependency when all libraries are available
-#INCLUDE(${CMAKE_MODULE_PATH}/HunterGate.cmake)
-
-#HunterGate(
-#    URL "https://github.com/ruslo/hunter/archive/v0.10.9.tar.gz"
-#    SHA1 "53b198e364dc7bc8360fc545f798563229bd7e20"
-#)
-
-# Mac: Make GLMaze compatible with OS X as early as 10.6
-#      has to be set before project is declared
-set(CMAKE_OSX_DEPLOYMENT_TARGET 10.6)
+# Mac: macOS 11 is the first release that runs on Apple Silicon, and the
+#      oldest one supported by current SDL3 and Vulkan-on-Metal drivers.
+#      Has to be set before project is declared.
+set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Minimum macOS version")
 
 # Binary name
 set(PROJECT_TARGETBIN "GLMaze")
@@ -35,6 +27,7 @@ find_package(Git)
 if(GIT_FOUND)
     execute_process(
             COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             OUTPUT_VARIABLE PROJECT_REVISION
             OUTPUT_STRIP_TRAILING_WHITESPACE)
 endif()
@@ -47,51 +40,59 @@ file(GLOB SRC
     "src/*.h"
     "src/*.c"
 )
+list(APPEND SRC "${PROJECT_SOURCE_DIR}/third_party/stb/stb_impl.c")
 
-# Locate required libraries
-Find_Package ( OpenGL REQUIRED )
-Find_Package ( SDL2 REQUIRED )
-Find_Package ( GLEW REQUIRED )
-Find_Package ( FreeImage REQUIRED )
+# ---------------------------------------------------------------------------
+# Third-party libraries
+# ---------------------------------------------------------------------------
 
-# Include GLEW Headers
-include_directories(${GLEW_INCLUDE_DIR})
-include_directories(${SDL2_INCLUDE_DIR})
-include_directories(${FREEIMAGE_INCLUDE_PATH})
+# SDL3: use an installed SDL3 if one is found, otherwise download and build
+# the pinned release as a static library (nothing extra to ship).
+set(GLMAZE_SDL3_TAG "release-3.4.22" CACHE STRING "SDL3 git tag to build when no installed SDL3 is found")
+option(GLMAZE_FETCH_SDL3 "Always download and build SDL3 instead of using an installed copy" OFF)
 
-# DYLIBS on Mac need to have the right search path set before linking
-if(APPLE)
-  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/dylibs")
-  get_filename_component(GLEW_PATH ${GLEW_LIBRARY} REALPATH)
-  get_filename_component(FREEIMAGE_PATH ${FREEIMAGE_LIBRARY} REALPATH)
-  file(COPY ${GLEW_PATH} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/dylibs")
-  file(COPY ${FREEIMAGE_PATH} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/dylibs")
-  get_filename_component(GLEW ${GLEW_PATH} NAME)
-  get_filename_component(FREEIMAGE ${FREEIMAGE_PATH} NAME)
-  execute_process(COMMAND "install_name_tool -id @executable_path/../Frameworks/${GLEW}.dylib ${GLEW_LIBRARY}"
-                  COMMAND "install_name_tool -id @executable_path/../Frameworks/${FREEIMAGE}.dylib ${FREEIMAGE_LIBRARY}")
-  set(GLEW_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/dylibs/${GLEW}")
-  set(FREEIMAGE_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/dylibs/${FREEIMAGE}")
-endif(APPLE)
+if(NOT GLMAZE_FETCH_SDL3)
+  find_package(SDL3 CONFIG QUIET)
+endif()
+if(NOT SDL3_FOUND)
+  message(STATUS "Building SDL3 ${GLMAZE_SDL3_TAG} from source")
+  include(FetchContent)
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG ${GLMAZE_SDL3_TAG}
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(SDL3)
+endif()
 
-# Link all libraries
-link_libraries (
-  ${OPENGL_LIBRARIES}
-  ${SDL2_LIBRARY}
-  ${GLEW_LIBRARY}
-  ${FREEIMAGE_LIBRARY}
-)
+# Vulkan SDK (loader, headers and the glslc shader compiler).
+# Located now so a missing SDK fails at configure time; the renderer
+# starts using it when drawer.c is ported.
+find_package(Vulkan REQUIRED COMPONENTS glslc)
+
+# OpenGL + GLEW: only needed until drawer.c is ported to Vulkan.
+find_package(OpenGL REQUIRED)
+find_package(GLEW REQUIRED)
+
+# stb_image / stb_image_write (vendored, replaces FreeImage)
+set(STB_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/third_party/stb")
+
+# ---------------------------------------------------------------------------
+# Platform specifics
+# ---------------------------------------------------------------------------
 
 if(WIN32)
   # Hide console on Windows
-  SET(GUI_TYPE WIN32)
-
-  add_definitions(/D _CRT_SECURE_NO_WARNINGS)
+  set(GUI_TYPE WIN32)
 
   set(PRODUCT_ICON ${PROJECT_SOURCE_DIR}/Win/glmaze.ico)
 
-  set (_VersionInfoFile ${CMAKE_CURRENT_BINARY_DIR}/VersionInfo.h)
-  set (_VersionResourceFile ${CMAKE_CURRENT_BINARY_DIR}/VersionResource.rc)
+  set(_VersionInfoFile ${CMAKE_CURRENT_BINARY_DIR}/VersionInfo.h)
+  set(_VersionResourceFile ${CMAKE_CURRENT_BINARY_DIR}/VersionResource.rc)
 
   configure_file(
         ${PROJECT_SOURCE_DIR}/Win/VersionInfo.in
@@ -101,22 +102,12 @@ if(WIN32)
       ${PROJECT_SOURCE_DIR}/Win/VersionResource.rc
       ${_VersionResourceFile}
       COPYONLY)
-  list(APPEND SRC ${SRC} ${_VersionInfoFile} ${_VersionResourceFile})
-
-  set(WIN_DLLS ${GLEW_DLL} ${SDL2_DLL} ${FREEIMAGE_DLL})
-ENDIF(WIN32)
+  list(APPEND SRC ${_VersionInfoFile} ${_VersionResourceFile})
+endif()
 
 if(APPLE)
   # Create a .app bundle
-  SET(GUI_TYPE MACOSX_BUNDLE)
-
-  # Get framework/library location to copy into bundle
-  #! Cmake adds -framework Cocoa behind SDL framework for Mac
-  string(REPLACE "-framework Cocoa" "" SDL2_FRAMEWORK ${SDL2_LIBRARY})
-
-  # Copy framework/library into bundle
-  set(FRAMEWORKS ${SDL2_FRAMEWORK} ${GLEW_LIBRARY} ${FREEIMAGE_LIBRARY})
-  set_source_files_properties(${FRAMEWORKS} PROPERTIES MACOSX_PACKAGE_LOCATION Frameworks)
+  set(GUI_TYPE MACOSX_BUNDLE)
 
   # Copy resources into bundle
   set(RESOURCES ${PROJECT_SOURCE_DIR}/res/config.txt
@@ -130,7 +121,6 @@ if(APPLE)
   set_source_files_properties(${RESOURCES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
   # Set Info.plist values
-
   set(MACOSX_BUNDLE_EXECUTABLE_NAME ${PROJECT_TARGETBIN})
   set(MACOSX_BUNDLE_BUNDLE_NAME ${PROJECT_NAME})
   set(MACOSX_BUNDLE_GUI_IDENTIFIER ${PROJECT_IDENTIFIER})
@@ -139,38 +129,59 @@ if(APPLE)
   set(MACOSX_BUNDLE_INFO_STRING "${PROJECT_NAME} version ${PROJECT_MAJOR_VERSION}.${PROJECT_MINOR_VERSION}, Copyright © 2006-${YEAR} ${PROJECT_COMPANY}.")
   set(MACOSX_BUNDLE_ICON_FILE "glmaze.icns")
   set(MACOSX_BUNDLE_COPYRIGHT ${PROJECT_COPYRIGHT})
-endif(APPLE)
-
-if(UNIX AND NOT APPLE)
-  link_libraries(-lm)
 endif()
 
-# Create Executable
-add_executable(${PROJECT_TARGETBIN} ${GUI_TYPE} ${SRC} ${RESOURCES} ${FRAMEWORKS})
+# ---------------------------------------------------------------------------
+# Targets
+# ---------------------------------------------------------------------------
+
+function(glmaze_configure_target target)
+  target_include_directories(${target} PRIVATE ${STB_INCLUDE_DIR})
+  target_link_libraries(${target} PRIVATE
+    SDL3::SDL3
+    OpenGL::GL
+    GLEW::GLEW)
+  if(WIN32)
+    target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
+  if(UNIX AND NOT APPLE)
+    target_link_libraries(${target} PRIVATE m)
+  endif()
+endfunction()
+
+add_executable(${PROJECT_TARGETBIN} ${GUI_TYPE} ${SRC} ${RESOURCES})
+glmaze_configure_target(${PROJECT_TARGETBIN})
+
 if(WIN32)
-  add_executable(${PROJECT_TARGETBIN}_Screensaver ${GUI_TYPE} ${SRC} ${RESOURCES} ${FRAMEWORKS})
+  add_executable(${PROJECT_TARGETBIN}_Screensaver ${GUI_TYPE} ${SRC})
+  glmaze_configure_target(${PROJECT_TARGETBIN}_Screensaver)
   target_compile_definitions(${PROJECT_TARGETBIN}_Screensaver PRIVATE SCREENSAVER=1)
-  set_target_properties(${PROJECT_TARGETBIN}_Screensaver PROPERTIES OUTPUT_NAME "GLMaze")
-  set_target_properties(${PROJECT_TARGETBIN}_Screensaver PROPERTIES SUFFIX ".scr")
-endif(WIN32)
+  set_target_properties(${PROJECT_TARGETBIN}_Screensaver PROPERTIES OUTPUT_NAME "GLMaze" SUFFIX ".scr")
+endif()
 
 if(APPLE)
-  # Set search paths to look for framework inside the bundle
-  set_target_properties(${PROJECT_TARGETBIN} PROPERTIES XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@loader_path @loader_path/../Frameworks")
-endif(APPLE)
+  # Search for frameworks/dylibs inside the bundle
+  set_target_properties(${PROJECT_TARGETBIN} PROPERTIES
+    BUILD_RPATH "@executable_path/../Frameworks"
+    INSTALL_RPATH "@executable_path/../Frameworks"
+    XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@loader_path @loader_path/../Frameworks")
+endif()
 
 if(UNIX AND NOT APPLE)
   set_target_properties(${PROJECT_TARGETBIN} PROPERTIES RUNTIME_OUTPUT_DIRECTORY GLMaze)
-endif(UNIX AND NOT APPLE)
+endif()
 
 if(UNIX AND NOT APPLE OR WIN32)
   add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD
                    COMMAND ${CMAKE_COMMAND} -E copy_directory
                        ${PROJECT_SOURCE_DIR}/res $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>)
-endif(UNIX AND NOT APPLE OR WIN32)
+endif()
 
-if(WIN32)
- foreach(DLL ${WIN_DLLS})
- 	add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${DLL} $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>)
- endforeach(DLL)
-endif(WIN32)
+if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
+  # Copy runtime DLLs of imported targets (e.g. glew32.dll, or SDL3.dll when
+  # an installed shared SDL3 is used) next to the executable.
+  set(_dlls "$<TARGET_RUNTIME_DLLS:${PROJECT_TARGETBIN}>")
+  add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD
+    COMMAND "$<IF:$<BOOL:${_dlls}>,${CMAKE_COMMAND};-E;copy_if_different;${_dlls};$<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>,${CMAKE_COMMAND};-E;true>"
+    COMMAND_EXPAND_LISTS)
+endif()

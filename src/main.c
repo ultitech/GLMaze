@@ -17,7 +17,8 @@
 #include <direct.h>
 #endif
 
-#include <SDL.h> //for SDL_GetTicks
+#include <SDL3/SDL.h> //for SDL_GetTicks
+#include <SDL3/SDL_main.h> //provides the platform entry point (e.g. WinMain)
 #ifdef __APPLE__
 #include "CoreFoundation/CoreFoundation.h"
 #endif
@@ -62,7 +63,7 @@ static void run()
 
 	while(window_do_events())
 	{
-		int start = SDL_GetTicks();
+		Uint64 start = SDL_GetTicks();
 
 		scene_update(time_passed);
 
@@ -70,7 +71,7 @@ static void run()
 		scene_draw();
 		drawer_end_scene();
 
-		int end = SDL_GetTicks();
+		Uint64 end = SDL_GetTicks();
 		time_passed = (end-start)/1000.0;
 	}
 

@@ -6,7 +6,8 @@
 #include "window.h"
 #include "config.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
+#include <math.h>
 
 static SDL_Window *window;
 static SDL_GLContext context;
@@ -16,7 +17,7 @@ static KeypressHandler keypress_handlers[16];
 static unsigned int keypress_handlers_count = 0;
 #if defined SCREENSAVER
 static int skip_first_mouse_motion = 1;
-static int total_mouse_delta[2] = {0, 0};
+static float total_mouse_delta[2] = {0, 0};
 #endif
 
 void window_init()
@@ -30,14 +31,25 @@ void window_init()
 	Uint32 flags = SDL_WINDOW_OPENGL;
 
 #if defined SCREENSAVER
-	flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+	flags |= SDL_WINDOW_FULLSCREEN; // SDL3: borderless fullscreen at desktop resolution
 #else
 	if(fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
 #endif
 
-	window = SDL_CreateWindow("GLMaze",
-		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		screen_size[0], screen_size[1], flags);
+	window = SDL_CreateWindow("GLMaze", screen_size[0], screen_size[1], flags);
+
+#if !defined SCREENSAVER
+	if(fullscreen)
+	{
+		// Keep the old behaviour: exclusive fullscreen at the configured resolution
+		SDL_DisplayMode mode;
+		if(SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
+			screen_size[0], screen_size[1], 0.0f, false, &mode))
+		{
+			SDL_SetWindowFullscreenMode(window, &mode);
+		}
+	}
+#endif
 	context = SDL_GL_CreateContext(window);
 
 	char vsync = config_get_value_integer("vsync", 1);
@@ -46,7 +58,7 @@ void window_init()
 #if defined SCREENSAVER
 	SDL_GetWindowSize(window, &screen_size[0], &screen_size[1]);
 
-	SDL_ShowCursor(SDL_DISABLE);
+	SDL_HideCursor();
 #endif
 }
 
@@ -65,18 +77,18 @@ int window_do_events()
 	SDL_Event ev;
 	while(SDL_PollEvent(&ev))
 	{
-		if(ev.type == SDL_QUIT) return 0;
-		if(ev.type == SDL_KEYDOWN)
+		if(ev.type == SDL_EVENT_QUIT) return 0;
+		if(ev.type == SDL_EVENT_KEY_DOWN)
 		{
-			SDL_Keycode key = ev.key.keysym.sym;
+			SDL_Keycode key = ev.key.key;
 			if(key == SDLK_ESCAPE) return 0;
 
 			unsigned int i;
 			for(i=0; i<keypress_handlers_count; i++) keypress_handlers[i](key);
 		}
 #if defined SCREENSAVER
-		if(ev.type == SDL_MOUSEBUTTONDOWN) return 0;
-		if(ev.type == SDL_MOUSEMOTION)
+		if(ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) return 0;
+		if(ev.type == SDL_EVENT_MOUSE_MOTION)
 		{
 			if(skip_first_mouse_motion)
 			{

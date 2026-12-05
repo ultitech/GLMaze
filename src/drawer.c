@@ -12,7 +12,8 @@
 
 
 #include <GL/glew.h>
-#include <FreeImage.h>
+#include <stb_image.h>
+#include <stb_image_write.h>
 
 
 #include <stdlib.h>
@@ -57,8 +58,6 @@ void drawer_init()
 {
 	window_add_keypress_handler(handle_keypress);
 
-	FreeImage_Initialise(0);
-
 	glewInit();
 
 	drawer_print_glinfo();
@@ -91,7 +90,6 @@ void drawer_init()
 
 void drawer_quit()
 {
-	FreeImage_DeInitialise();
 }
 
 void drawer_modelview_set(float matrix[16])
@@ -125,28 +123,25 @@ void drawer_use_program(Program program)
 
 Texture drawer_load_texture(char *filename)
 {
-	FIBITMAP *bmp = FreeImage_Load(FIF_JPEG, file_resource(filename, RESOURCE_TEXTURE), 0);
-
-	int image_size[2];
-	image_size[0] = FreeImage_GetWidth(bmp);
-	image_size[1] = FreeImage_GetHeight(bmp);
+	int image_size[2], channels;
+	// OpenGL (like FreeImage before) expects the first row to be the bottom one
+	stbi_set_flip_vertically_on_load(1);
+	unsigned char *bmp = stbi_load(file_resource(filename, RESOURCE_TEXTURE),
+		&image_size[0], &image_size[1], &channels, 3);
+	if(!bmp)
+	{
+		printf("Could not load texture %s: %s\n", filename, stbi_failure_reason());
+		return 0;
+	}
 
 	GLfloat *image_data = malloc(sizeof(GLfloat) * image_size[0] * image_size[1] * 3);
-	int x, y;
-	for(x=0; x<image_size[0]; x++) for(y=0; y<image_size[1]; y++)
-	{
-		RGBQUAD color;
-		FreeImage_GetPixelColor(bmp, x, y, &color);
-		GLfloat *pixel = &image_data[(x+y*image_size[0])*3];
-		pixel[0] = color.rgbRed/255.0;
-		pixel[1] = color.rgbGreen/255.0;
-		pixel[2] = color.rgbBlue/255.0;
-	}
+	int i;
+	for(i=0; i<image_size[0]*image_size[1]*3; i++) image_data[i] = bmp[i]/255.0;
 
 	GLuint texture = create_texture(image_size[0], image_size[1], GL_RGB, image_data);
 
 	free(image_data);
-	FreeImage_Unload(bmp);
+	stbi_image_free(bmp);
 
 	return texture;
 }
@@ -420,22 +415,16 @@ void drawer_screenshot()
 		else fclose(f);
 	}
 
-	FIBITMAP *bmp = FreeImage_Allocate(w, h, 24, 0, 0, 0);
-	unsigned int x, y;
-	for(x=0; x<w; x++) for(y=0; y<h; y++)
-	{
-		GLfloat *pixel = &data[(x+y*w)*3];
-		RGBQUAD color;
-		color.rgbRed = pixel[0]*255.0;
-		color.rgbGreen = pixel[1]*255.0;
-		color.rgbBlue = pixel[2]*255.0;
-		FreeImage_SetPixelColor(bmp, x, y, &color);
-	}
+	unsigned char *bmp = malloc(w * h * 3);
+	unsigned int i;
+	for(i=0; i<w*h*3; i++) bmp[i] = data[i]*255.0;
 
-	FreeImage_Save(FIF_JPEG, bmp, filename, 0);
+	// glReadPixels returns the bottom row first, JPEG files store the top row first
+	stbi_flip_vertically_on_write(1);
+	stbi_write_jpg(filename, w, h, 3, bmp, 90);
 
 	free(data);
-	FreeImage_Unload(bmp);
+	free(bmp);
 }
 
 void drawer_print_glinfo()
