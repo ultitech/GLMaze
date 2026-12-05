@@ -33,7 +33,8 @@ if(GIT_FOUND)
 endif()
 
 # Define project name and language
-project(${PROJECT_TARGETBIN} C)
+# C for GLMaze itself; CXX only to link the shaderc runtime shader compiler
+project(${PROJECT_TARGETBIN} C CXX)
 
 # Add all source and header files
 file(GLOB SRC
@@ -69,10 +70,26 @@ if(NOT SDL3_FOUND)
   FetchContent_MakeAvailable(SDL3)
 endif()
 
-# Vulkan SDK (loader, headers and the glslc shader compiler).
-# Located now so a missing SDK fails at configure time; the renderer
-# starts using it when drawer.c is ported.
+# Vulkan SDK: loader and headers, glslc for build-time shader compilation
+# and shaderc for compiling user post-process shaders at runtime.
 find_package(Vulkan REQUIRED COMPONENTS glslc)
+
+# shaderc: the LunarG SDK's static shaderc_combined on Windows/macOS (nothing
+# to ship). On Linux the shared libshaderc is used, because distro packages
+# (e.g. Ubuntu's libshaderc-dev) ship a shaderc_combined.a without SPIRV-Tools.
+if(UNIX AND NOT APPLE)
+  find_library(SHADERC_LIBRARY NAMES shaderc_shared shaderc
+               HINTS "$ENV{VULKAN_SDK}/lib" REQUIRED)
+  find_path(SHADERC_INCLUDE_DIR shaderc/shaderc.h
+            HINTS "$ENV{VULKAN_SDK}/include" REQUIRED)
+  add_library(glmaze_shaderc INTERFACE)
+  target_link_libraries(glmaze_shaderc INTERFACE ${SHADERC_LIBRARY})
+  target_include_directories(glmaze_shaderc INTERFACE ${SHADERC_INCLUDE_DIR})
+else()
+  find_package(Vulkan REQUIRED COMPONENTS glslc shaderc_combined)
+  add_library(glmaze_shaderc INTERFACE)
+  target_link_libraries(glmaze_shaderc INTERFACE Vulkan::shaderc_combined)
+endif()
 
 # OpenGL + GLEW: only needed until drawer.c is ported to Vulkan.
 find_package(OpenGL REQUIRED)
@@ -80,6 +97,31 @@ find_package(GLEW REQUIRED)
 
 # stb_image / stb_image_write (vendored, replaces FreeImage)
 set(STB_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/third_party/stb")
+
+# ---------------------------------------------------------------------------
+# Shaders: compile built-in GLSL to SPIR-V at build time
+# ---------------------------------------------------------------------------
+
+set(SHADER_SRC_DIR "${PROJECT_SOURCE_DIR}/res/Shader")
+set(SHADER_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Shader")
+file(GLOB SHADER_SOURCES "${SHADER_SRC_DIR}/*.vert" "${SHADER_SRC_DIR}/*.frag")
+set(SHADER_SPIRV "")
+foreach(shader ${SHADER_SOURCES})
+  get_filename_component(name ${shader} NAME)
+  set(spv "${SHADER_OUT_DIR}/${name}.spv")
+  set(dep "${CMAKE_CURRENT_BINARY_DIR}/shader_deps/${name}.d")
+  add_custom_command(
+    OUTPUT ${spv}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT_DIR} ${CMAKE_CURRENT_BINARY_DIR}/shader_deps
+    COMMAND Vulkan::glslc --target-env=vulkan1.1 -O -I ${SHADER_SRC_DIR}
+            -MD -MF ${dep} -o ${spv} ${shader}
+    DEPENDS ${shader}
+    DEPFILE ${dep}
+    COMMENT "Compiling shader ${name}"
+    VERBATIM)
+  list(APPEND SHADER_SPIRV ${spv})
+endforeach()
+add_custom_target(shaders DEPENDS ${SHADER_SPIRV})
 
 # ---------------------------------------------------------------------------
 # Platform specifics
@@ -119,6 +161,8 @@ if(APPLE)
                 ${PROJECT_SOURCE_DIR}/Xcode/dsa_pub.pem)
 
   set_source_files_properties(${RESOURCES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_source_files_properties(${SHADER_SPIRV} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/Shader GENERATED TRUE)
+  list(APPEND RESOURCES ${SHADER_SPIRV})
 
   # Set Info.plist values
   set(MACOSX_BUNDLE_EXECUTABLE_NAME ${PROJECT_TARGETBIN})
@@ -137,8 +181,11 @@ endif()
 
 function(glmaze_configure_target target)
   target_include_directories(${target} PRIVATE ${STB_INCLUDE_DIR})
+  add_dependencies(${target} shaders)
+  set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX)
   target_link_libraries(${target} PRIVATE
     SDL3::SDL3
+    glmaze_shaderc
     OpenGL::GL
     GLEW::GLEW)
   if(WIN32)
@@ -174,7 +221,9 @@ endif()
 if(UNIX AND NOT APPLE OR WIN32)
   add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD
                    COMMAND ${CMAKE_COMMAND} -E copy_directory
-                       ${PROJECT_SOURCE_DIR}/res $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>)
+                       ${PROJECT_SOURCE_DIR}/res $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>
+                   COMMAND ${CMAKE_COMMAND} -E copy_directory
+                       ${SHADER_OUT_DIR} $<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>/Shader)
 endif()
 
 if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
@@ -184,4 +233,19 @@ if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
   add_custom_command(TARGET ${PROJECT_TARGETBIN} POST_BUILD
     COMMAND "$<IF:$<BOOL:${_dlls}>,${CMAKE_COMMAND};-E;copy_if_different;${_dlls};$<TARGET_FILE_DIR:${PROJECT_TARGETBIN}>,${CMAKE_COMMAND};-E;true>"
     COMMAND_EXPAND_LISTS)
+endif()
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+include(CTest)
+if(BUILD_TESTING)
+  # Compiles every shader in res/Shader at runtime with shaderc, the same
+  # path used for post-process shaders added through config.txt
+  add_executable(shader_compile_test tests/shader_compile_test.c src/shader_compiler.c src/file.c)
+  target_include_directories(shader_compile_test PRIVATE src)
+  target_link_libraries(shader_compile_test PRIVATE glmaze_shaderc)
+  set_target_properties(shader_compile_test PROPERTIES LINKER_LANGUAGE CXX)
+  add_test(NAME shader_compile COMMAND shader_compile_test ${SHADER_SRC_DIR})
 endif()
